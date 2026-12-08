@@ -87,7 +87,7 @@ const ids=new Set(lancs.map(l=>l[0]).concat(ld('apagados.v1',[])));let n=0;
 j.rows.forEach(x=>{if(ids.has(x.id))return;ids.add(x.id);const rec=x.tipo==='Receita';
 lancs.push([x.id,x.mes,+x.data.slice(8,10)||1,rec?'r':'d',(!rec&&x.forma==='Cartão')?1:0,x.categoria,Math.round(x.valor*100),x.descricao,x.previsao?1:0]);
 if(!enviados.includes(x.id))enviados.push(x.id);n++});
-sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);if(q){if(n&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))set({envio:`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`})}else set({busy:false,envio:n?`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`:'Nada novo na planilha.'})}
+const noS=new Set(j.rows.map(x=>x.id));const antes=lancs.length;lancs=lancs.filter(l=>noS.has(l[0])||!enviados.includes(l[0]));enviados=enviados.filter(i=>noS.has(i)||lancs.some(l=>l[0]===i));const remov=antes-lancs.length;sv('apagados.v1',ld('apagados.v1',[]).filter(i=>noS.has(i)));sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);if(q){if((n||remov)&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))set({envio:`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`})}else set({busy:false,envio:n?`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`:'Nada novo na planilha.'})}
 catch(e){if(!q)set({busy:false,envio:'Não consegui carregar agora. Confira a internet, o endereço e a senha do script, e tente de novo.'})}}
 function lista(it,vazio){return (it.length?'':`<p class="det">${vazio}</p>`)+'<div class="list">'+[...it].sort((a,b)=>a[2]-b[2]).map(l=>`<div class="lin"><div><div class="n">${esc(l[7])}</div><div class="det">${String(l[2]).padStart(2,'0')}/${S.mes.slice(5)} · ${esc(l[5])}${l[8]?' · previsão':''}</div></div><div class="dir"><div class="val ${l[3]==='r'?'verde':'verm'}">${brl(l[6])}</div><button class="x" data-del="${l[0]}">${S.apagar===l[0]?'Confirmar exclusão':'Excluir'}</button></div></div>`).join('')+'</div>'}
 function render(){
@@ -107,7 +107,7 @@ if(S.tipo==='d'){h+=`<label>Forma</label><div class="row"><button class="chip ${
 if(S.forma==='cartao')h+=`<label>Parcelas (1 se for à vista)</label><input id="f-parc" inputmode="numeric" value="${esc(S.parc)}">`}
 h+=`<div class="row" style="margin-top:16px"><button class="btn pri" data-act="add">Adicionar</button></div>${S.aviso?`<p class="msg">${esc(S.aviso)}</p>`:''}`;
 h+=`<h2>Enviar para a planilha</h2><p class="det">${pend===0?'Nada novo para enviar.':pend+(pend==1?' lançamento novo':' lançamentos novos')+' para enviar.'}</p><div class="row"><button class="btn pri" data-act="enviar" ${S.busy||pend===0?'disabled':''}>${S.busy?'Enviando…':'Enviar para a planilha'}</button></div><div class="row"><button class="btn" data-act="importar" ${S.busy?'disabled':''}>Carregar da planilha</button></div>${S.envio?`<p class="msg">${esc(S.envio)}</p>`:''}
-<p class="cap"><a href="#" data-act="cfg">Configurar envio</a></p>`;
+<p class="cap"><a href="#" data-act="cfg">Configurar envio</a> · <a href="#" data-act="limpar">${S.limpar?'Confirmar: apagar dados deste aparelho':'Limpar dados deste aparelho'}</a></p>`;
 if(S.cfg)h+=`<label>Endereço do script</label><input id="c-url" value="${esc(cfg.url)}"><label>Senha do script (token)</label><input id="c-tok" value="${esc(cfg.token)}"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="savecfg">Salvar</button></div>`;
 }else{
 const base=hoje();h+=`<h2>Fatura e parcelas a vencer</h2><div class="list">`;
@@ -118,7 +118,7 @@ h+=`<p class="cap" style="margin-top:28px">Os lançamentos ficam guardados neste
 document.getElementById('app').innerHTML=h}
 document.getElementById('app').addEventListener('click',e=>{const t=e.target.closest('[data-aba],[data-m],[data-tipo],[data-forma],[data-cat],[data-del],[data-go],[data-act]');if(!t)return;e.preventDefault();const d=t.dataset;
 if(d.aba)set({aba:d.aba,aviso:''});else if(d.m)set({mes:soma(S.mes,+d.m),apagar:''});else if(d.tipo)set({tipo:d.tipo});else if(d.forma)set({forma:d.forma});else if(d.cat)set({cat:d.cat});else if(d.del)del(d.del);else if(d.go)set({mes:d.go,aba:'mes'});
-else if(d.act==='add')add();else if(d.act==='enviar')enviar();else if(d.act==='importar')importar();else if(d.act==='cfg')set({cfg:!S.cfg});else if(d.act==='savecfg')savecfg()});
+else if(d.act==='add')add();else if(d.act==='enviar')enviar();else if(d.act==='importar')importar();else if(d.act==='limpar'){if(!S.limpar)set({limpar:true});else{lancs=[];enviados=[];sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);sv('apagados.v1',[]);set({limpar:false,envio:'Dados deste aparelho apagados. A planilha não foi alterada.'});if(cfg.url&&cfg.token)importar(true)}}else if(d.act==='cfg')set({cfg:!S.cfg});else if(d.act==='savecfg')savecfg()});
 render();
 if(cfg.url&&cfg.token){importar(true);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')importar(true)})}
 </script></body></html>
