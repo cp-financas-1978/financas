@@ -41,7 +41,7 @@ input{width:100%;font:inherit;background:#12151b;color:#f4f6fa;border:1px solid 
 a{color:#5aa2ff}
 </style></head><body><div id="app"></div>
 <script>
-const SEEDDATA={"SEED": [], "CATEGORIAS": ["Alimentação", "Combustível", "Saúde", "Vestuário", "Compras", "Lazer", "Viagem", "Cuidados pessoais", "Educação", "Contas", "Salário", "Outros"]};
+const SEEDDATA={"SEED": [], "CATEGORIAS": ["Alimentação", "Transporte", "Saúde", "Vestuário", "Compras", "Lazer", "Viagem", "Cuidados pessoais", "Educação", "Contas", "Salário", "Outros"]};
 const SEED=SEEDDATA.SEED,CATS=SEEDDATA.CATEGORIAS;
 const MESES=['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 const ld=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?d:v}catch(e){return d}};
@@ -79,6 +79,16 @@ const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');
 enviados=enviados.concat(pend.map(l=>l[0]));sv('enviados.v1',enviados);set({busy:false,envio:`${j.gravados} ${j.gravados==1?'lançamento enviado':'lançamentos enviados'} para a planilha.`})}
 catch(e){set({busy:false,envio:'Não consegui enviar agora. Confira a internet e o endereço do script, e tente de novo.'})}}
 function savecfg(){cfg={url:document.getElementById('c-url').value.trim(),token:document.getElementById('c-tok').value.trim()};sv('config.v1',cfg);set({cfg:false,envio:'Configuração salva.'})}
+async function importar(){keep();if(!cfg.url||!cfg.token)return set({cfg:true,envio:'Cole primeiro o endereço e a senha do script (Configurar envio).'});
+set({busy:true,envio:''});
+try{const r=await fetch(cfg.url+(cfg.url.includes('?')?'&':'?')+'token='+encodeURIComponent(cfg.token));
+const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');
+const ids=new Set(lancs.map(l=>l[0]));let n=0;
+j.rows.forEach(x=>{if(ids.has(x.id))return;ids.add(x.id);const rec=x.tipo==='Receita';
+lancs.push([x.id,x.mes,+x.data.slice(8,10)||1,rec?'r':'d',(!rec&&x.forma==='Cartão')?1:0,x.categoria,Math.round(x.valor*100),x.descricao,x.previsao?1:0]);
+if(!enviados.includes(x.id))enviados.push(x.id);n++});
+sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);set({busy:false,envio:n?`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`:'Nada novo na planilha.'})}
+catch(e){set({busy:false,envio:'Não consegui carregar agora. Confira a internet, o endereço e a senha do script, e tente de novo.'})}}
 function lista(it,vazio){return (it.length?'':`<p class="det">${vazio}</p>`)+'<div class="list">'+[...it].sort((a,b)=>a[2]-b[2]).map(l=>`<div class="lin"><div><div class="n">${esc(l[7])}</div><div class="det">${String(l[2]).padStart(2,'0')}/${S.mes.slice(5)} · ${esc(l[5])}${l[8]?' · previsão':''}</div></div><div class="dir"><div class="val ${l[3]==='r'?'verde':'verm'}">${brl(l[6])}</div><button class="x" data-del="${l[0]}">${S.apagar===l[0]?'Confirmar exclusão':'Excluir'}</button></div></div>`).join('')+'</div>'}
 function render(){
 const dm=lancs.filter(l=>l[1]===S.mes),rec=dm.filter(l=>l[3]==='r').reduce((a,l)=>a+l[6],0),car=dm.filter(l=>l[3]==='d'&&l[4]===1).reduce((a,l)=>a+l[6],0),out=dm.filter(l=>l[3]==='d'&&l[4]===0).reduce((a,l)=>a+l[6],0);
@@ -93,7 +103,7 @@ h+=`<h2>Lançar um gasto</h2><div class="row"><button class="chip ${S.tipo==='d'
 if(S.tipo==='d'){h+=`<label>Forma</label><div class="row"><button class="chip ${S.forma==='cartao'?'on':''}" data-forma="cartao">Cartão</button><button class="chip ${S.forma==='outros'?'on':''}" data-forma="outros">Outras</button></div><label>Categoria</label><div class="row">${CATS.filter(x=>x!=='Salário').map(x=>`<button class="chip ${S.cat===x?'on':''}" data-cat="${x}">${x}</button>`).join('')}</div>`;
 if(S.forma==='cartao')h+=`<label>Parcelas (1 se for à vista)</label><input id="f-parc" inputmode="numeric" value="${esc(S.parc)}">`}
 h+=`<div class="row" style="margin-top:16px"><button class="btn pri" data-act="add">Adicionar</button></div>${S.aviso?`<p class="msg">${esc(S.aviso)}</p>`:''}`;
-h+=`<h2>Enviar para a planilha</h2><p class="det">${pend===0?'Nada novo para enviar.':pend+(pend==1?' lançamento novo':' lançamentos novos')+' para enviar.'}</p><div class="row"><button class="btn pri" data-act="enviar" ${S.busy||pend===0?'disabled':''}>${S.busy?'Enviando…':'Enviar para a planilha'}</button></div>${S.envio?`<p class="msg">${esc(S.envio)}</p>`:''}
+h+=`<h2>Enviar para a planilha</h2><p class="det">${pend===0?'Nada novo para enviar.':pend+(pend==1?' lançamento novo':' lançamentos novos')+' para enviar.'}</p><div class="row"><button class="btn pri" data-act="enviar" ${S.busy||pend===0?'disabled':''}>${S.busy?'Enviando…':'Enviar para a planilha'}</button></div><div class="row"><button class="btn" data-act="importar" ${S.busy?'disabled':''}>Carregar da planilha</button></div>${S.envio?`<p class="msg">${esc(S.envio)}</p>`:''}
 <p class="cap"><a href="#" data-act="cfg">Configurar envio</a></p>`;
 if(S.cfg)h+=`<label>Endereço do script</label><input id="c-url" value="${esc(cfg.url)}"><label>Senha do script (token)</label><input id="c-tok" value="${esc(cfg.token)}"><div class="row" style="margin-top:12px"><button class="btn pri" data-act="savecfg">Salvar</button></div>`;
 h+=`<h2>Cartão: ${brl(car)}</h2>${lista(dm.filter(l=>l[3]==='d'&&l[4]===1),'Nenhum lançamento no cartão neste mês.')}<h2>Outras despesas: ${brl(out)}</h2>${lista(dm.filter(l=>l[3]==='d'&&l[4]===0),'Nenhuma outra despesa neste mês.')}<h2>Receitas: ${brl(rec)}</h2>${lista(dm.filter(l=>l[3]==='r'),'Nenhuma receita neste mês.')}`;
@@ -106,6 +116,6 @@ h+=`<p class="cap" style="margin-top:28px">Os lançamentos ficam guardados neste
 document.getElementById('app').innerHTML=h}
 document.getElementById('app').addEventListener('click',e=>{const t=e.target.closest('[data-aba],[data-m],[data-tipo],[data-forma],[data-cat],[data-del],[data-go],[data-act]');if(!t)return;e.preventDefault();const d=t.dataset;
 if(d.aba)set({aba:d.aba,aviso:''});else if(d.m)set({mes:soma(S.mes,+d.m),apagar:''});else if(d.tipo)set({tipo:d.tipo});else if(d.forma)set({forma:d.forma});else if(d.cat)set({cat:d.cat});else if(d.del)del(d.del);else if(d.go)set({mes:d.go,aba:'mes'});
-else if(d.act==='add')add();else if(d.act==='enviar')enviar();else if(d.act==='cfg')set({cfg:!S.cfg});else if(d.act==='savecfg')savecfg()});
+else if(d.act==='add')add();else if(d.act==='enviar')enviar();else if(d.act==='importar')importar();else if(d.act==='cfg')set({cfg:!S.cfg});else if(d.act==='savecfg')savecfg()});
 render();
 </script></body></html>
