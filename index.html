@@ -48,7 +48,7 @@ const ld=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v==null?
 const sv=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 let lancs=ld('lancamentos.v1',null);if(!lancs){lancs=SEED;sv('lancamentos.v1',lancs)}
 let enviados=ld('enviados.v1',null);if(!enviados){enviados=SEED.map(l=>l[0]);sv('enviados.v1',enviados)}
-let cfg=ld('config.v1',{url:'',token:''});
+let cfg=ld('config.v1',{url:'',token:''});let apag=[];
 const brl=c=>(c<0?'-':'')+'R$ '+(Math.abs(c)/100).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const nomeMes=ym=>MESES[+ym.slice(5)-1]+' de '+ym.slice(0,4);
 const curto=ym=>MESES[+ym.slice(5)-1].slice(0,3)+'/'+ym.slice(2,4);
@@ -69,26 +69,26 @@ const ym=ano+'-'+String(+m[2]).padStart(2,'0');const pp=Math.round(c/n);
 for(let i=0;i<n;i++){const nome=(S.desc.trim()||(S.tipo==='r'?'Receita':'Gasto'))+(n>1?` (parcela ${i+1}/${n})`:'');
 lancs.push(['u'+Date.now().toString(36)+i,soma(ym,i),+m[1],S.tipo,S.tipo==='d'&&S.forma==='cartao'?1:0,S.tipo==='r'?'Salário':S.cat,i==n-1?c-pp*(n-1):pp,nome,0])}
 sv('lancamentos.v1',lancs);S.valor='';S.desc='';S.parc='1';
-set({mes:ym,aviso:`Lançado em ${curto(ym)}: ${brl(c)}${n>1?` em ${n} parcelas`:''}.`})}
-function del(id){keep();if(S.apagar!==id)return set({apagar:id});lancs=lancs.filter(l=>l[0]!==id);sv('lancamentos.v1',lancs);set({apagar:''})}
+set({mes:ym,aviso:`Lançado em ${curto(ym)}: ${brl(c)}${n>1?` em ${n} parcelas`:''}.`});if(cfg.url&&cfg.token)enviar()}
+function del(id){keep();if(S.apagar!==id)return set({apagar:id});lancs=lancs.filter(l=>l[0]!==id);sv('lancamentos.v1',lancs);apag=ld('apagados.v1',[]);apag.push(id);sv('apagados.v1',apag);set({apagar:''})}
 async function enviar(){keep();if(!cfg.url)return set({cfg:true,envio:'Cole primeiro o endereço do script (Configurar envio).'});
-const pend=lancs.filter(l=>!enviados.includes(l[0]));const rows=pend.map(l=>({id:l[0],data:`${l[1]}-${String(l[2]).padStart(2,'0')}`,mes:l[1],tipo:l[3]==='r'?'Receita':'Despesa',forma:l[3]==='r'?'-':l[4]?'Cartão':'Outras',categoria:l[5],descricao:l[7],valor:l[6]/100}));
+const pend=lancs.filter(l=>!enviados.includes(l[0]));if(!pend.length)return;const rows=pend.map(l=>({id:l[0],data:`${l[1]}-${String(l[2]).padStart(2,'0')}`,mes:l[1],tipo:l[3]==='r'?'Receita':'Despesa',forma:l[3]==='r'?'-':l[4]?'Cartão':'Outras',categoria:l[5],descricao:l[7],valor:l[6]/100}));
 set({busy:true,envio:''});
 try{const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({token:cfg.token,rows})});
 const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');
 enviados=enviados.concat(pend.map(l=>l[0]));sv('enviados.v1',enviados);set({busy:false,envio:`${j.gravados} ${j.gravados==1?'lançamento enviado':'lançamentos enviados'} para a planilha.`})}
 catch(e){set({busy:false,envio:'Não consegui enviar agora. Confira a internet e o endereço do script, e tente de novo.'})}}
-function savecfg(){cfg={url:document.getElementById('c-url').value.trim(),token:document.getElementById('c-tok').value.trim()};sv('config.v1',cfg);set({cfg:false,envio:'Configuração salva.'})}
-async function importar(){keep();if(!cfg.url||!cfg.token)return set({cfg:true,envio:'Cole primeiro o endereço e a senha do script (Configurar envio).'});
-set({busy:true,envio:''});
+function savecfg(){cfg={url:document.getElementById('c-url').value.trim(),token:document.getElementById('c-tok').value.trim()};sv('config.v1',cfg);set({cfg:false,envio:'Configuração salva.'});importar(true)}
+async function importar(q){if(!q)keep();if(!cfg.url||!cfg.token)return q?0:set({cfg:true,envio:'Cole primeiro o endereço e a senha do script (Configurar envio).'});
+if(!q)set({busy:true,envio:''});
 try{const r=await fetch(cfg.url+(cfg.url.includes('?')?'&':'?')+'token='+encodeURIComponent(cfg.token));
 const j=await r.json();if(!j.ok)throw new Error(j.erro||'erro');
-const ids=new Set(lancs.map(l=>l[0]));let n=0;
+const ids=new Set(lancs.map(l=>l[0]).concat(ld('apagados.v1',[])));let n=0;
 j.rows.forEach(x=>{if(ids.has(x.id))return;ids.add(x.id);const rec=x.tipo==='Receita';
 lancs.push([x.id,x.mes,+x.data.slice(8,10)||1,rec?'r':'d',(!rec&&x.forma==='Cartão')?1:0,x.categoria,Math.round(x.valor*100),x.descricao,x.previsao?1:0]);
 if(!enviados.includes(x.id))enviados.push(x.id);n++});
-sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);set({busy:false,envio:n?`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`:'Nada novo na planilha.'})}
-catch(e){set({busy:false,envio:'Não consegui carregar agora. Confira a internet, o endereço e a senha do script, e tente de novo.'})}}
+sv('lancamentos.v1',lancs);sv('enviados.v1',enviados);if(q){if(n&&!/INPUT|TEXTAREA/.test((document.activeElement||{}).tagName||''))set({envio:`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`})}else set({busy:false,envio:n?`${n} ${n==1?'lançamento carregado':'lançamentos carregados'} da planilha.`:'Nada novo na planilha.'})}
+catch(e){if(!q)set({busy:false,envio:'Não consegui carregar agora. Confira a internet, o endereço e a senha do script, e tente de novo.'})}}
 function lista(it,vazio){return (it.length?'':`<p class="det">${vazio}</p>`)+'<div class="list">'+[...it].sort((a,b)=>a[2]-b[2]).map(l=>`<div class="lin"><div><div class="n">${esc(l[7])}</div><div class="det">${String(l[2]).padStart(2,'0')}/${S.mes.slice(5)} · ${esc(l[5])}${l[8]?' · previsão':''}</div></div><div class="dir"><div class="val ${l[3]==='r'?'verde':'verm'}">${brl(l[6])}</div><button class="x" data-del="${l[0]}">${S.apagar===l[0]?'Confirmar exclusão':'Excluir'}</button></div></div>`).join('')+'</div>'}
 function render(){
 const dm=lancs.filter(l=>l[1]===S.mes),rec=dm.filter(l=>l[3]==='r').reduce((a,l)=>a+l[6],0),car=dm.filter(l=>l[3]==='d'&&l[4]===1).reduce((a,l)=>a+l[6],0),out=dm.filter(l=>l[3]==='d'&&l[4]===0).reduce((a,l)=>a+l[6],0);
@@ -118,4 +118,5 @@ document.getElementById('app').addEventListener('click',e=>{const t=e.target.clo
 if(d.aba)set({aba:d.aba,aviso:''});else if(d.m)set({mes:soma(S.mes,+d.m),apagar:''});else if(d.tipo)set({tipo:d.tipo});else if(d.forma)set({forma:d.forma});else if(d.cat)set({cat:d.cat});else if(d.del)del(d.del);else if(d.go)set({mes:d.go,aba:'mes'});
 else if(d.act==='add')add();else if(d.act==='enviar')enviar();else if(d.act==='importar')importar();else if(d.act==='cfg')set({cfg:!S.cfg});else if(d.act==='savecfg')savecfg()});
 render();
+if(cfg.url&&cfg.token){importar(true);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')importar(true)})}
 </script></body></html>
